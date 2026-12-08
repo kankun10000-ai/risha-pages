@@ -66,7 +66,14 @@ footer.list{height:60%;min-height:330px}
 #qc img{max-height:32vh;width:auto!important;max-width:100%;object-fit:contain}
 .zh{display:block;text-align:center;font-size:10.5px;color:var(--sub);margin:-4px 0 4px}
 /* 正解して自動で次へ進むまでの目印 */
-.btn.auto{position:relative;overflow:hidden}.btn.auto::after{content:"";position:absolute;left:0;bottom:0;height:5px;width:100%;background:rgba(255,255,255,.75);transform-origin:left;animation:autob .95s linear forwards}
+.btn.auto{position:relative;overflow:hidden}.btn.auto::after{content:"";position:absolute;left:0;bottom:0;height:5px;width:100%;background:rgba(255,255,255,.75);transform-origin:left;animation:autob var(--aw,.95s) linear forwards}
+.expl{position:absolute;left:8px;right:8px;bottom:8px;z-index:4;max-height:calc(100% - 16px);overflow-y:auto;background:#fff;border:2px solid var(--ok);border-radius:14px;padding:8px 12px 9px;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:15px;line-height:1.6;animation:explup .22s ease-out;cursor:pointer}
+.expl.ng{border-color:var(--ng)}.expl>span{display:inline-block;font-size:12px;font-weight:900;color:#fff;background:var(--ok);border-radius:8px;padding:1px 9px;margin-bottom:3px}.expl.ng>span{background:var(--ng)}
+.expl.fold{max-height:38px;overflow:hidden;opacity:.92;display:flex;gap:8px;align-items:center}.expl.fold>span{flex:none;margin:0}.expl.fold>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.expl.fold>span::after{content:" ▲"}
+@keyframes explup{from{transform:translateY(14px);opacity:0}to{transform:none;opacity:1}}
+.hasx .more{display:none}
+@media (max-height:700px){.expl{font-size:14px;line-height:1.5;padding:6px 10px 7px}.expl>span{font-size:11px;margin-bottom:1px}}
+.wre{font-size:12.5px;line-height:1.5;margin-top:3px;padding:4px 8px;background:#f4f6f8;border-radius:8px}
 @keyframes autob{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 /* 上段の学習状況：数字のタイルとバロメーター */
 .tiles{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tiles div{border-radius:14px;padding:9px 2px 8px;text-align:center;font-size:11.5px;font-weight:700;line-height:1.3;color:#fff;background:linear-gradient(150deg,var(--c2),var(--c1))}.tiles b{display:block;font-size:28px;font-weight:900;line-height:1.1}.tiles b small{font-size:13px;font-weight:700}
@@ -203,7 +210,7 @@ const GROUPS=[["物理","理科","p"],["化学","理科","ch"],["生物","理科
 const gcls=k=>{const c=INDEX.find(x=>x.key==k)||INDEX.find(x=>x.f==k),g=GROUPS.find(x=>x[0]==(c?c.f:k));return "g-"+(g?g[2]:"p")};
 const KEY="rishaKiso1";
 let st={rec:{},days:{},last:null,set:{},lab:{}};
-const SET0={left:false,auto:true,snd:false,vib:true,goal:20};  // 左手モード／正解で自動的に次へ／音／振動／1日の目標
+const SET0={left:false,auto:true,snd:false,vib:true,goal:20,expl:true};  // 左手モード／正解で自動的に次へ／音／振動／1日の目標／正解のときも解説を出す
 try{st=Object.assign(st,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
 st.set=Object.assign({},SET0,st.set||{});st.lab=st.lab||{};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
@@ -215,7 +222,7 @@ function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor
 /* ---- データの読み込み（公開版は fetch、PCは script） ---- */
 const IMG={};const fx=h=>window.PACKED?String(h||"").replace(/src="fig\/([^"\/]+)\/([^"]+)"/g,(m,k,n)=>`src="${(IMG[k]||{})[n]||""}"`):h;
 function loadCh(key){if(DATA[key])return Promise.resolve(DATA[key]);
-  if(window.PACKED)return Promise.all([fetch("data/"+key+".json").then(r=>r.json()),fetch("img/"+key+".json").then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([d,im])=>{IMG[key]=im;DATA[key]=d;return d});
+  if(window.PACKED)return Promise.all([fetch("data/"+key+".json?v=202612081933").then(r=>r.json()),fetch("img/"+key+".json?v=202612081933").then(r=>r.ok?r.json():{}).catch(()=>({}))]).then(([d,im])=>{IMG[key]=im;DATA[key]=d;return d});
   return new Promise((ok,ng)=>{const s=document.createElement("script");s.src="data/"+key+".js";s.onload=()=>ok(DATA[key]);s.onerror=ng;document.head.appendChild(s)})}
 const loadAll=keys=>Promise.all([...new Set(keys)].map(loadCh));
 const chOf=key=>INDEX.find(c=>c.key==key), chsOf=f=>INDEX.filter(c=>c.f==f);
@@ -255,11 +262,11 @@ function radar(items,title,sub){
   return `<div class="card rad"><div class="rh"><b>${title}</b><span>${sub}</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg><div class="lg"><i></i>黒字の％＝進み具合（正解になっている割合）　<i class="d"></i>正解率</div></div>`}
 
 /* ---- 画面の骨組み：上の帯は表示だけ。操作は下段（footer）に置く ---- */
-function frame(title,right,cls){clearTimeout(AUTO);cancelAnimationFrame(RAF);app.className=(cls||"")+(st.set.left?" left":"");hd.innerHTML=`<h1>${title}</h1>`+(right?`<span class="pg">${right}</span>`:"");ft.className="";ft.innerHTML="";$("#pb i").style.width="0";$("#chcss").textContent=""}
+function frame(title,right,cls){clearTimeout(AUTO);cancelAnimationFrame(RAF);app.className=(cls||"")+(st.set.left?" left":"");hd.innerHTML=`<h1>${title}</h1>`+(right?`<span class="pg">${right}</span>`:"");ft.className="";ft.innerHTML="";$("#pb i").style.width="0";$("#chcss").textContent="";mn.classList.remove("hasx")}
 function chcss(ch){$("#chcss").textContent=(ch.css||"").replace(/(^|\})\s*body\s*\{[^}]*\}/g,"$1").replace(/body\.ans/g,".showans").replace(/body:not\(\.ans\)/g,":not(.showans)")}
 /* 上段のスクロール枠＋「▼ 下にスクロール」。sb() のボタン（下段）とつながる */
 let SCR=null,AUTO=0,RAF=0;
-function scr(html){mn.innerHTML=`<div class="scr">${html}</div><div class="more">▼ 下にスクロール</div>`;const s=mn.querySelector(".scr");link(s,mn.querySelector(".more"));return s}
+function scr(html){mn.classList.remove("hasx");mn.innerHTML=`<div class="scr">${html}</div><div class="more">▼ 下にスクロール</div>`;const s=mn.querySelector(".scr");link(s,mn.querySelector(".more"));return s}
 function link(s,more){SCR=s;const up=()=>{const dn=s.scrollHeight-s.scrollTop-s.clientHeight>12,upb=s.scrollTop>4;if(more)more.classList.toggle("on",dn);ft.querySelectorAll(".sbb").forEach(b=>b.disabled=b.dataset.d>0?!dn:!upb)};
   s.onscroll=up;s.querySelectorAll("img").forEach(i=>i.addEventListener("load",up));setTimeout(up,60);setTimeout(up,450);s._up=up}
 const SB=`<button class="sbb" data-d="-1" aria-label="上へ">▲</button><button class="sbb" data-d="1" aria-label="下へ">▼</button>`;
@@ -301,12 +308,13 @@ function config(){
   view(`<div class="card" style="flex:1;overflow-y:auto">`+
     row("left","左手モード","スクロールのボタンと「もどる」「次へ」の左右を入れかえます。左手で持つとき用。")+
     row("auto","正解したら自動で次へ","正解のときは約1秒で次の問題へ進みます。まちがえたときは止まって答えを確かめられます。")+
+    row("expl","正解のときも解説","答えたあとに解説を出します。切にすると、まちがえたときだけ出します。解説が出ているときの「自動で次へ」は、読む時間の分だけ待ちます（解説をタップすると止まります）。")+
     row("snd","音","正解・不正解で短い音を出します。")+
     row("vib","振動","正解・不正解で短く振動します（対応しているスマホだけ）。")+
     `<div class="cf"><b>1日の目標　<i class="on">${S.goal}問</i></b><small>最初の画面に「今日の目標」として出ます。</small></div>`+
     `<div class="cf"><b>スワイプ</b><small>下段を左へスワイプ＝次へ、右へスワイプ＝もどる。</small></div></div>`);
   const tg=(k,name)=>`<button class="btn ${S[k]?"dark":"sub"}" data-k="${k}">${name}：${S[k]?"入":"切"}</button>`;
-  ft.innerHTML=`<div class="row">${tg("left","左手モード")}${tg("auto","自動で次へ")}</div><div class="row">${tg("snd","音")}${tg("vib","振動")}</div>`+
+  ft.innerHTML=`<div class="row">${tg("left","左手モード")}${tg("auto","自動で次へ")}</div><div class="row">${tg("expl","正解時の解説")}${tg("snd","音")}${tg("vib","振動")}</div>`+
     `<div class="row"><button class="btn sub" data-g="-10">目標 −10</button><button class="btn sub" data-g="10">目標 ＋10</button></div><div class="nav">${BK}<button class="btn sub" id="b2">ホームへ</button></div>`;
   ft.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{S[b.dataset.k]=!S[b.dataset.k];save();hand();if(S[b.dataset.k])fb(true,b.dataset.k);config()});
   ft.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{S.goal=Math.max(10,Math.min(200,S.goal+ +b.dataset.g));save();config()});
@@ -390,6 +398,16 @@ async function weakQuiz(keys,back,cl){
   quiz(ok.slice(0,20),`苦手の復習${ok.length>20?`（${ok.length}問中20問）`:""}`,back,cl);
 }
 
+/* 答えたあとの解説：上段の下に重ねて出す。タップで小さくたたむ（自動で次へも止まる） */
+function expl(h,ok,stop){
+  const s=mn.querySelector(".scr"),d=document.createElement("div");
+  d.className="expl "+(ok?"ok":"ng");d.innerHTML=`<span>解説</span><div>${fx(h)}</div>`;mn.appendChild(d);
+  const pad=()=>{if(s){s.style.paddingBottom=(d.offsetHeight+16)+"px";s._up&&s._up()}};pad();mn.classList.add("hasx");
+  const li=s&&s.querySelector("#qc li.cur");  // いま答えた小問が解説に隠れないようにずらす
+  if(li){const r=li.getBoundingClientRect(),m=s.getBoundingClientRect(),top=d.getBoundingClientRect().top;if(r.bottom>top-8)s.scrollTop+=Math.min(r.bottom-top+12,r.top-m.top-6)}
+  d.onclick=()=>{stop();d.classList.toggle("fold");pad()};
+  return d;
+}
 /* ---- 問題：上段＝問題文、下段＝問いかけ・選択肢（右に問題文のスクロール）・もどる／次へ ---- */
 function quiz(tasks,title,back,cl,after){
   if(!tasks.length)return empty(title,back,cl,"出題できる問題がありません。");
@@ -420,7 +438,8 @@ function quiz(tasks,title,back,cl,after){
       const j=$("#jd");j.className="judge "+(ok?"ok":"ng");j.textContent=ok?"○ 正解":"× 不正解";
       const go=()=>{clearTimeout(AUTO);i++;i<tasks.length?show():result()};
       const nx=$("#nx");nx.disabled=false;nx.style.opacity="";nx.onclick=go;
-      if(ok&&st.set.auto){nx.classList.add("auto");AUTO=setTimeout(go,950)}});
+      const ex=sub.e&&(!ok||st.set.expl)?expl(sub.e,ok,()=>{clearTimeout(AUTO);nx.classList.remove("auto")}):0;
+      if(ok&&st.set.auto){const w=ex?Math.min(7000,1600+txt(sub.e).length*55):950;nx.style.setProperty("--aw",w+"ms");nx.classList.add("auto");AUTO=setTimeout(go,w)}});
   }
   function result(){
     const p=pct(right,tasks.length),c=cl||gcls(tasks[0].split(".")[0]);
@@ -428,7 +447,7 @@ function quiz(tasks,title,back,cl,after){
     const msg=p==100?"全問正解！":p>=80?"あと少し！":p>=50?"まちがいを確かめよう":"要点を読み直そう";
     let h=`<div class="card center" style="margin-bottom:10px"><small style="color:#6b7280">${esc(title)}</small><div class="ring big" style="--p:${p}"><div><b>${right}<span style="font-size:16px"> / ${tasks.length}</span></b><small>${p}%</small></div></div><b>${msg}</b></div>`;
     if(wrong.length){h+=`<div class="card"><b style="font-size:14px">まちがえた問題の答え</b>`;
-      for(const id of wrong){const {q,sub}=get(id);h+=`<div class="wr"><span>${esc(sub.l||"答")}</span><div><b>${fx(sub.a)}</b><div style="font-size:12px;color:#6b7280">${esc(sub.p||txt(q.lead).slice(0,34))}</div></div></div>`}
+      for(const id of wrong){const {q,sub}=get(id);h+=`<div class="wr"><span>${esc(sub.l||"答")}</span><div><b>${fx(sub.a)}</b><div style="font-size:12px;color:#6b7280">${esc(sub.p||txt(q.lead).slice(0,34))}</div>${sub.e?`<div class="wre">${fx(sub.e)}</div>`:""}</div></div>`}
       h+=`</div>`}
     scr(h);
     const a=after&&after();
